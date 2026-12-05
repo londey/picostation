@@ -1,0 +1,76 @@
+"""
+The rest of the case's connectors and controls: the SD slot, audio out, HDMI
+out, and the front panel's power button and RGB LED.
+See docs/hardware-design.md.
+"""
+
+import ElectricPower
+import ElectricLogic
+import DifferentialPair
+import I2S
+import I2C
+
+from "interfaces.ato" import SdBus
+
+module SdCardSlot:
+    """
+    Full-size SD slot (push-push, with a card-detect switch) on the front.
+    All six lines go to the RP2350 so SPI mode works first and 4-bit SD mode
+    (PIO) later; DAT0-DAT3 on four consecutive GPIOs for the PIO program.
+
+    Parts:
+    - full-size SD socket with card detect (e.g. Hirose DM1AA-SF-PEJ(82))
+    - 10-47 kohm pull-ups on CMD and DAT0-3, ESD array
+    - optional P-MOSFET so the RP2350 can power-cycle a stuck card
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+    bus = new SdBus
+    detect = new ElectricLogic
+
+module AudioOut:
+    """
+    TI PCM5102A I2S DAC to the back 3.5 mm jack, line level (2.1 Vrms).
+    Its own charge pump makes the negative rail; no master clock needed
+    (SCK tied low), FMT low (I2S), XSMT from the RP2350 to mute.
+
+    Parts:
+    - PCM5102APWR (TSSOP-20)
+    - 3.5 mm stereo jack
+    - output RC filter per the datasheet
+    """
+    power_digital = new ElectricPower
+    power_analog = new ElectricPower
+    assert power_digital.voltage within 3.3V +/- 5%
+    assert power_analog.voltage within 3.3V +/- 5%
+    i2s = new I2S
+    mute_n = new ElectricLogic
+
+module HdmiOut:
+    """
+    HDMI type A on the back, DVI signalling from the ECP5.
+
+    Parts:
+    - HDMI type A receptacle
+    - TI TPD12S016: ESD on the TMDS lines, the 5 V pin's current-limited
+      switch, and level shifting for DDC (I2C) and hot-plug detect
+    """
+    power_5v = new ElectricPower
+    power_3v3 = new ElectricPower
+    tmds = new DifferentialPair[4]
+    ddc = new I2C
+    hpd = new ElectricLogic
+
+module FrontPanel:
+    """
+    The power button and the RGB LED (behind a light pipe).
+
+    Parts:
+    - tactile switch to the RP2350 (wake from sleep; a long press resets)
+    - WS2812B-2020 (or SK6805) addressable RGB LED at 5 V, data through a
+      74AHCT1G125 level shifter from 3.3 V
+    """
+    power_5v = new ElectricPower
+    power_3v3 = new ElectricPower
+    led_data = new ElectricLogic
+    button = new ElectricLogic
