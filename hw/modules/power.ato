@@ -1,0 +1,74 @@
+"""
+Power: the back USB-C power port and the regulators.
+See docs/hardware-design.md, "Power".
+"""
+
+import ElectricPower
+import ElectricLogic
+import ElectricSignal
+import USB2_0
+
+module UsbCPowerPort:
+    """
+    The back USB-C power port. It is a sink: 5.1 kohm Rd resistors on CC1 and
+    CC2 ask the charger for 5 V, and the voltage on CC tells the RP2350 how
+    much current the charger offers (0.5, 1.5 or 3 A). No USB PD chip.
+
+    Its USB 2.0 data pins go to the FTDI, so one cable from a PC both powers
+    the console and debugs it.
+
+    Parts (to add with `ato create part`):
+    - USB-C 16-pin receptacle (USB 2.0 only), e.g. GCT USB4105-GF-A
+    - TVS on VBUS (e.g. SMBJ5.0A) and ESD on D+/D- (USBLC6-2SC6)
+    - eFuse for current limit, inrush and reverse protection (e.g. TI TPS25947)
+    """
+    vbus = new ElectricPower
+    """5 V from the charger, after the eFuse"""
+    assert vbus.voltage within 4.75V to 5.5V
+
+    usb = new USB2_0
+    """D+/D- to the FTDI"""
+
+    cc_sense = new ElectricSignal[2]
+    """CC1 and CC2, divided down for the RP2350's ADC"""
+
+module PowerTree:
+    """
+    5 V in; 3.3 V, 1.1 V, 2.5 V and a quiet 3.3 V for audio out.
+
+    The 3.3 V rail is always on while power is plugged in, so the RP2350 can
+    sleep and wake on the power button. The RP2350 switches the ECP5's core
+    rail (and with it the GPU) with fpga_power_en.
+
+    Parts:
+    - 3.3 V: buck, 3 A (TI TPS563201)
+    - 1.1 V ECP5 core: the same buck, set to 1.1 V, enabled by the RP2350
+    - 2.5 V ECP5 VCCAUX: LDO from 3.3 V (TI TLV75901 or TLV75525)
+    - 3.3 V audio: LDO from 5 V (TI TLV75901), only for the DAC
+    """
+    vin = new ElectricPower
+    assert vin.voltage within 4.75V to 5.5V
+
+    rail_5v = new ElectricPower
+    """switched 5 V for the USB ports, the HDMI 5 V pin and the LED"""
+
+    rail_3v3 = new ElectricPower
+    assert rail_3v3.voltage within 3.3V +/- 5%
+
+    rail_1v1 = new ElectricPower
+    """ECP5 VCC (core)"""
+    assert rail_1v1.voltage within 1.1V +/- 5%
+
+    rail_2v5 = new ElectricPower
+    """ECP5 VCCAUX"""
+    assert rail_2v5.voltage within 2.5V +/- 5%
+
+    rail_3v3_audio = new ElectricPower
+    """quiet supply for the DAC's analog side"""
+    assert rail_3v3_audio.voltage within 3.3V +/- 5%
+
+    fpga_power_en = new ElectricLogic
+    """from the RP2350: high turns on the 1.1 V rail"""
+    fpga_power_en.reference ~ rail_3v3
+
+    rail_5v ~ vin

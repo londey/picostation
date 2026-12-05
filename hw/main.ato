@@ -1,0 +1,84 @@
+"""
+Picostation: the console's main board.
+
+This file is the block diagram: each block is a module in modules/, and
+this file wires them together. docs/hardware-design.md explains the parts
+and the choices.
+"""
+
+from "modules/power.ato" import UsbCPowerPort, PowerTree
+from "modules/fpga.ato" import Gpu
+from "modules/mcu.ato" import Host
+from "modules/debug.ato" import Ft4232h
+from "modules/usb_host.ato" import UsbHost
+from "modules/peripherals.ato" import SdCardSlot, AudioOut, HdmiOut, FrontPanel
+
+module Picostation:
+    # --- Power ---
+    power_port = new UsbCPowerPort
+    power = new PowerTree
+    power_port.vbus ~ power.vin
+
+    # --- Host: RP2350B, flash, PSRAM ---
+    host = new Host
+    host.power ~ power.rail_3v3
+    host.mcu.fpga_power_en ~ power.fpga_power_en
+    host.mcu.cc_sense[0] ~ power_port.cc_sense[0]
+    host.mcu.cc_sense[1] ~ power_port.cc_sense[1]
+
+    # --- GPU: ECP5 and two SDRAMs ---
+    gpu = new Gpu
+    gpu.power_core ~ power.rail_1v1
+    gpu.power_aux ~ power.rail_2v5
+    gpu.power_io ~ power.rail_3v3
+    host.mcu.fpga_config ~ gpu.config
+    host.mcu.gpu_link ~ gpu.gpu_link
+
+    # --- Debug: FT4232H on the back power port's data pins ---
+    debug = new Ft4232h
+    debug.power ~ power.rail_3v3
+    debug.usb ~ power_port.usb
+    debug.jtag_fpga ~ gpu.jtag
+    debug.gpu_serial ~ gpu.gpu_serial
+    debug.swd_mcu ~ host.mcu.swd
+    debug.mcu_run ~ host.mcu.run
+    debug.uart_mcu.tx ~ host.mcu.debug_uart.rx
+    debug.uart_mcu.rx ~ host.mcu.debug_uart.tx
+
+    # --- USB host: hub, two front pad ports, back data port ---
+    usb = new UsbHost
+    usb.power_3v3 ~ power.rail_3v3
+    usb.power_5v ~ power.rail_5v
+    usb.upstream ~ host.mcu.usb
+    usb.reset_n ~ host.mcu.hub_reset_n
+
+    # --- SD card ---
+    sd = new SdCardSlot
+    sd.power ~ power.rail_3v3
+    sd.bus ~ host.mcu.sd
+    sd.detect ~ host.mcu.sd_detect
+
+    # --- Audio: I2S DAC to the 3.5 mm jack ---
+    audio = new AudioOut
+    audio.power_digital ~ power.rail_3v3
+    audio.power_analog ~ power.rail_3v3_audio
+    audio.i2s ~ host.mcu.i2s
+    audio.mute_n ~ host.mcu.audio_mute_n
+
+    # --- Video: HDMI from the ECP5; DDC and hot-plug to the RP2350 ---
+    hdmi = new HdmiOut
+    hdmi.power_5v ~ power.rail_5v
+    hdmi.power_3v3 ~ power.rail_3v3
+    hdmi.tmds[0] ~ gpu.tmds[0]
+    hdmi.tmds[1] ~ gpu.tmds[1]
+    hdmi.tmds[2] ~ gpu.tmds[2]
+    hdmi.tmds[3] ~ gpu.tmds[3]
+    hdmi.ddc ~ host.mcu.hdmi_ddc
+    hdmi.hpd ~ host.mcu.hdmi_hpd
+
+    # --- Front panel: power button and RGB LED ---
+    front = new FrontPanel
+    front.power_5v ~ power.rail_5v
+    front.power_3v3 ~ power.rail_3v3
+    front.led_data ~ host.mcu.led_data
+    front.button ~ host.mcu.power_button

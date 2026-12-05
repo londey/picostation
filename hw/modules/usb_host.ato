@@ -1,0 +1,79 @@
+"""
+USB host: a four-port hub on the RP2350's USB, and the three USB-C ports it
+feeds (two front pad ports, one back data port).
+See docs/hardware-design.md, "USB hub and ports".
+"""
+
+import ElectricPower
+import ElectricLogic
+import USB2_0
+
+module UsbHub:
+    """
+    Microchip USB2514B: four-port USB 2.0 hub. Its upstream runs at full
+    speed because the RP2350 is full speed. It switches each port's power
+    itself (PRTPWR) and reads each port's over-current flag (OCS#), so the
+    RP2350 spends no pins on port power.
+
+    Parts:
+    - USB2514B-I/M2 (QFN-36)
+    - 24 MHz crystal
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+
+    upstream = new USB2_0
+    downstream = new USB2_0[4]
+    port_power_en = new ElectricLogic[4]
+    over_current_n = new ElectricLogic[4]
+    reset_n = new ElectricLogic
+
+module UsbCHostPort:
+    """
+    A USB-C receptacle that supplies power: a pad port on the front, or the
+    data port on the back.
+
+    Parts:
+    - USB-C 16-pin receptacle (USB 2.0 only)
+    - 56 kohm Rp pull-ups on CC1 and CC2 (default USB power, 500 mA)
+    - current-limited power switch, about 0.9 A (e.g. TI TPS2553 or Diodes AP22652)
+    - ESD on D+/D- (USBLC6-2SC6)
+    """
+    power_in = new ElectricPower
+    """switched 5 V"""
+    assert power_in.voltage within 4.75V to 5.5V
+
+    usb = new USB2_0
+    enable = new ElectricLogic
+    fault_n = new ElectricLogic
+
+module UsbHost:
+    """
+    The hub and its three ports. Port 4 is spare (an internal header for now).
+    """
+    hub = new UsbHub
+    front_left = new UsbCHostPort
+    front_right = new UsbCHostPort
+    back_data = new UsbCHostPort
+
+    power_3v3 = new ElectricPower
+    power_5v = new ElectricPower
+    upstream = new USB2_0
+    reset_n = new ElectricLogic
+
+    power_3v3 ~ hub.power
+    power_5v ~ front_left.power_in
+    power_5v ~ front_right.power_in
+    power_5v ~ back_data.power_in
+    upstream ~ hub.upstream
+    reset_n ~ hub.reset_n
+
+    hub.downstream[0] ~ front_left.usb
+    hub.downstream[1] ~ front_right.usb
+    hub.downstream[2] ~ back_data.usb
+    hub.port_power_en[0] ~ front_left.enable
+    hub.port_power_en[1] ~ front_right.enable
+    hub.port_power_en[2] ~ back_data.enable
+    hub.over_current_n[0] ~ front_left.fault_n
+    hub.over_current_n[1] ~ front_right.fault_n
+    hub.over_current_n[2] ~ back_data.fault_n
