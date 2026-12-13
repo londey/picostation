@@ -1,0 +1,37 @@
+"""
+Debug: an FTDI FT4232H on the back USB-C power port.
+See docs/hardware-design.md, "Debug".
+"""
+
+import ElectricPower
+import ElectricLogic
+import USB2_0
+import JTAG
+import SWD
+import UART_Base
+
+from "interfaces.ato" import GpuSerial
+
+module Ft4232h:
+    """
+    FTDI FT4232HL: four ports on one high-speed USB connection.
+
+    - A (MPSSE): JTAG to the ECP5 (openFPGALoader -c ft4232)
+    - B (MPSSE): SWD to the RP2350 (OpenOCD's ftdi SWD wiring), plus RUN
+    - C (UART): pico_gs2's serial link with DTR#, so gs-host works as on the ICEpi Zero
+    - D (UART): the RP2350's console
+
+    Parts:
+    - FT4232HL (LQFP-64)
+    - 12 MHz crystal
+    - 93LC56B EEPROM, so the ports have names and fixed modes
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+
+    usb = new USB2_0
+    jtag_fpga = new JTAG
+    swd_mcu = new SWD
+    mcu_run = new ElectricLogic
+    gpu_serial = new GpuSerial
+    uart_mcu = new UART_Base

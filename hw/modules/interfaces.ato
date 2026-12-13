@@ -1,0 +1,83 @@
+"""
+Buses that the standard library doesn't have, shared by several modules.
+"""
+
+import ElectricLogic
+
+interface SdramCommand:
+    """
+    The SDRAM signals that both chips share: one set of address and command
+    lines from the ECP5, routed as a T to the two chips.
+    """
+    cke = new ElectricLogic
+    ras_n = new ElectricLogic
+    cas_n = new ElectricLogic
+    we_n = new ElectricLogic
+    ba = new ElectricLogic[2]
+    a = new ElectricLogic[13]
+
+interface SdramLane:
+    """
+    The SDRAM signals each chip has to itself: its clock, chip select, byte
+    masks and 16 data lines. Two lanes side by side make a 32-bit bus; with
+    separate chip selects the gateware can also treat them as two 16-bit
+    ranks, so the board doesn't decide which.
+    """
+    clk = new ElectricLogic
+    cs_n = new ElectricLogic
+    dqm = new ElectricLogic[2]
+    dq = new ElectricLogic[16]
+
+interface Qspi:
+    """
+    A quad SPI bus with one chip select (the RP2350's flash and PSRAM share
+    the clock and data lines; each has its own select).
+    """
+    sclk = new ElectricLogic
+    cs_n = new ElectricLogic
+    io = new ElectricLogic[4]
+
+interface SdBus:
+    """
+    An SD card's six lines. In SPI mode CMD is MOSI, DAT0 is MISO and DAT3 is
+    the chip select; in 4-bit SD mode all four DAT lines carry data.
+    """
+    clk = new ElectricLogic
+    cmd = new ElectricLogic
+    dat = new ElectricLogic[4]
+
+interface FpgaConfig:
+    """
+    The ECP5's slave SPI configuration port (CFG[2:0] strapped 001) and its
+    configuration status lines, driven by the RP2350.
+    """
+    cclk = new ElectricLogic
+    si = new ElectricLogic
+    so = new ElectricLogic
+    csspi_n = new ElectricLogic
+    program_n = new ElectricLogic
+    init_n = new ElectricLogic
+    done = new ElectricLogic
+
+interface GpuLink:
+    """
+    pico_gs2's SPI link (host-interface.md section 11): SPI mode 0 from the
+    RP2350 plus ATTN from the GPU. The eight spare lines are wired now so a
+    faster parallel link can come later without a new board.
+    """
+    sck = new ElectricLogic
+    mosi = new ElectricLogic
+    miso = new ElectricLogic
+    cs_n = new ElectricLogic
+    attn = new ElectricLogic
+    spare = new ElectricLogic[8]
+
+interface GpuSerial:
+    """
+    pico_gs2's serial link (host-interface.md section 10), from the FTDI:
+    3 Mbaud UART plus DTR# as the link enable. It keeps gs-host and the
+    Linux development path working on this board.
+    """
+    to_gpu = new ElectricLogic
+    from_gpu = new ElectricLogic
+    dtr_n = new ElectricLogic

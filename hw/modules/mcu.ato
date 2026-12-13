@@ -1,0 +1,89 @@
+"""
+The host: an RP2350B with its boot flash and 8 MB of QSPI PSRAM.
+See docs/hardware-design.md, "The RP2350".
+"""
+
+import ElectricPower
+import ElectricLogic
+import ElectricSignal
+import USB2_0
+import SWD
+import UART_Base
+import I2S
+import I2C
+
+from "interfaces.ato" import Qspi, SdBus, FpgaConfig, GpuLink
+
+module Rp2350b:
+    """
+    Raspberry Pi RP2350B (QFN-80, 48 GPIO). The A (QFN-60, 30 GPIO) is too
+    few pins for this board (see the pin budget in the design doc).
+
+    Parts:
+    - RP2350B
+    - 12 MHz crystal (Abracon ABM8-272-T3, as the RP2040 package uses)
+    - 3.3 uH inductor for its internal core regulator, decoupling per the
+      RP2350 hardware design guide
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+
+    qspi_flash = new Qspi
+    """QSPI with chip select 0"""
+    psram_cs_n = new ElectricLogic
+    """XIP_CS1 on GPIO47; the PSRAM shares qspi_flash's clock and data"""
+
+    usb = new USB2_0
+    """full speed only, host mode, to the hub"""
+    swd = new SWD
+    run = new ElectricLogic
+    """RUN (reset), from the FTDI and the power button's long press"""
+
+    debug_uart = new UART_Base
+    fpga_config = new FpgaConfig
+    gpu_link = new GpuLink
+    sd = new SdBus
+    sd_detect = new ElectricLogic
+    i2s = new I2S
+    audio_mute_n = new ElectricLogic
+    hdmi_ddc = new I2C
+    hdmi_hpd = new ElectricLogic
+    hub_reset_n = new ElectricLogic
+    led_data = new ElectricLogic
+    power_button = new ElectricLogic
+    fpga_power_en = new ElectricLogic
+    cc_sense = new ElectricSignal[2]
+    """ADC (GPIO40-47 on the B)"""
+
+module QspiMemory:
+    """
+    A QSPI chip on the RP2350's bus: the W25Q128JV flash (16 MB: firmware,
+    BIOS and the default GPU bitstream) or the APS6404L PSRAM (8 MB).
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+    bus = new Qspi
+
+module Host:
+    """
+    The RP2350B, flash and PSRAM. The PSRAM shares the flash's clock and
+    data lines and has its own chip select.
+    """
+    mcu = new Rp2350b
+    flash = new QspiMemory
+    """Winbond W25Q128JVSIQ"""
+    psram = new QspiMemory
+    """AP Memory APS6404L-3SQR"""
+
+    power = new ElectricPower
+    power ~ mcu.power
+    power ~ flash.power
+    power ~ psram.power
+
+    mcu.qspi_flash ~ flash.bus
+    mcu.qspi_flash.sclk ~ psram.bus.sclk
+    mcu.qspi_flash.io[0] ~ psram.bus.io[0]
+    mcu.qspi_flash.io[1] ~ psram.bus.io[1]
+    mcu.qspi_flash.io[2] ~ psram.bus.io[2]
+    mcu.qspi_flash.io[3] ~ psram.bus.io[3]
+    mcu.psram_cs_n ~ psram.bus.cs_n

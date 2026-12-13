@@ -1,0 +1,95 @@
+"""
+The GPU: a Lattice ECP5 running pico_gs2, and its two SDRAMs.
+See docs/hardware-design.md, "The ECP5" and "SDRAM".
+"""
+
+import ElectricPower
+import ElectricLogic
+import DifferentialPair
+import JTAG
+
+from "interfaces.ato" import SdramCommand, SdramLane, FpgaConfig, GpuLink, GpuSerial
+
+module Ecp5:
+    """
+    LFE5U-45F-8BG381C (CABGA381). The LFE5U-85F-8BG381C fits the same
+    footprint: route only balls that are I/O on both (see the design doc).
+
+    Configuration: CFG[2:0] strapped 001 (slave SPI), so the RP2350 loads
+    the bitstream. JTAG goes to the FTDI for development.
+
+    Parts:
+    - the ECP5
+    - 50 MHz oscillator (as the ICEpi Zero, so pico_gs2's PLL settings carry over)
+    - decoupling per Lattice FPGA-TN-02038 (hardware checklist)
+    """
+    power_core = new ElectricPower
+    """VCC, 1.1 V"""
+    assert power_core.voltage within 1.1V +/- 5%
+
+    power_aux = new ElectricPower
+    """VCCAUX, 2.5 V"""
+    assert power_aux.voltage within 2.5V +/- 5%
+
+    power_io = new ElectricPower
+    """VCCIO for every bank, 3.3 V (SDRAM, TMDS as LVCMOS33D, links, config)"""
+    assert power_io.voltage within 3.3V +/- 5%
+
+    sdram_cmd = new SdramCommand
+    sdram_lane = new SdramLane[2]
+
+    tmds = new DifferentialPair[4]
+    """data 0-2 and clock, as LVCMOS33D pseudo-differential pairs like the ICEpi Zero"""
+
+    config = new FpgaConfig
+    jtag = new JTAG
+    gpu_link = new GpuLink
+    gpu_serial = new GpuSerial
+
+module Sdram:
+    """
+    Winbond W9825G6KH-6: 32 MB, 16-bit, 166 MHz, 3.3 V. The chip pico_gs2
+    already drives.
+    """
+    power = new ElectricPower
+    assert power.voltage within 3.3V +/- 5%
+
+    cmd = new SdramCommand
+    lane = new SdramLane
+
+module Gpu:
+    """
+    The ECP5 and both SDRAMs, wired as a 32-bit bus with shared command lines.
+    """
+    fpga = new Ecp5
+    ram = new Sdram[2]
+
+    power_core = new ElectricPower
+    power_aux = new ElectricPower
+    power_io = new ElectricPower
+
+    power_core ~ fpga.power_core
+    power_aux ~ fpga.power_aux
+    power_io ~ fpga.power_io
+    power_io ~ ram[0].power
+    power_io ~ ram[1].power
+
+    fpga.sdram_cmd ~ ram[0].cmd
+    fpga.sdram_cmd ~ ram[1].cmd
+    fpga.sdram_lane[0] ~ ram[0].lane
+    fpga.sdram_lane[1] ~ ram[1].lane
+
+    tmds = new DifferentialPair[4]
+    tmds[0] ~ fpga.tmds[0]
+    tmds[1] ~ fpga.tmds[1]
+    tmds[2] ~ fpga.tmds[2]
+    tmds[3] ~ fpga.tmds[3]
+
+    config = new FpgaConfig
+    config ~ fpga.config
+    jtag = new JTAG
+    jtag ~ fpga.jtag
+    gpu_link = new GpuLink
+    gpu_link ~ fpga.gpu_link
+    gpu_serial = new GpuSerial
+    gpu_serial ~ fpga.gpu_serial
